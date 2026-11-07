@@ -1,0 +1,19 @@
+# game-mvp-observability-infrai
+
+> A typed game backend workflow for asset moderation, error capture, and scheduled health checks.
+
+## What this repository proves
+
+User outcome: A typed moderation decision with error capture and a scheduled health check.
+Use case: game-backend-observability
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: typescript
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `infrai.errors.capture`
+
+Infrai capabilities used: errors.capture, cron.create
+Runnable entry points: see README.md
+Verification sources: `src/game_observability.test.ts`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
