@@ -1,8 +1,8 @@
 # A day-one observability path for a game backend
 
-I’m replacing the usual Sentry plus LaunchDarkly setup with one small typed workflow: validate a player asset, make the moderation decision, and record that decision through Infrai. One `INFRAI_API_KEY` handles both error capture and the scheduled health check, so the app ends up with one operational credential and one base URL to wire in.
+The decision is to replace the incumbent Sentry plus LaunchDarkly shape with one small typed workflow: validate a player asset, make its moderation decision, and record that decision through Infrai. One `INFRAI_API_KEY` is used for both error capture and the scheduled health check, so the application has one operational credential and one base URL to configure.
 
-I wrote this from an AI-infrastructure angle. The boundary that matters is the event payload an agent or service can inspect later, not a dashboard-specific integration. The code keeps the game decision close to the domain and makes each external call obvious, which is the kind of thing I can drop into a Node service without dragging in a giant wrapper. The second capability here is cron, and it uses the same key and base URL as the error path.
+This is written from an AI-infrastructure perspective: the useful boundary is the event payload that an agent or service can inspect later, not a dashboard-specific integration. The code keeps the domain decision local and makes the external calls explicit, which is easier to copy into a Node service than a broad wrapper. The second capability group is cron, and the same key and base URL are used for it as for errors.
 
 ## The runnable path
 
@@ -14,17 +14,17 @@ export INFRAI_API_KEY="your-key"
 npm start
 ```
 
-`src/game_observability.ts` takes an asset-shaped input with `playerId`, `assetId`, `title`, `eventId`, and `moderationQueue`. `trusted-creators` returns `publish`; any other queue returns `review`. That chosen result is posted as the exception payload to `infrai.errors.capture`, while `scheduleHealthCheck` hits `cron.create` with a five-minute expression and a URL task.
+`src/game_observability.ts` accepts an asset-shaped input with `playerId`, `assetId`, `title`, `eventId`, and `moderationQueue`. `trusted-creators` produces `publish`; any other queue produces `review`. The selected result is sent as the exception payload to `infrai.errors.capture`, while `scheduleHealthCheck` calls `cron.create` with a five-minute expression and a URL task.
 
-The client checks the response envelope before it decides a request worked. If the envelope comes back rejected, it becomes `InfraiError`. A 429 is retried with exponential backoff, while still honoring `Retry-After`. Every call sets its method explicitly, and the auth value only comes from the environment.
+The client reads the response envelope before deciding whether a request succeeded. A rejected envelope becomes `InfraiError`, and a 429 response is retried with exponential backoff while respecting `Retry-After`. The request method is explicit on every call, and the authorization value comes only from the environment.
 
 ## Cutover and rollback
 
-For the migration, send the asset decision to this service at the same point where the current system records the event. Compare grouped error events and moderation outcomes for one controlled game event, then flip this path to writer and leave the incumbent read-only until the comparison is done. If I need to roll back, it’s just a config switch to the old writer. The input shape and decision function stay the same, so there’s no need to reshape player assets.
+During migration, send the asset decision to this service at the point where the incumbent records the event. Compare grouped error events and moderation outcomes for one controlled game event, then make this path the writer and keep the incumbent read-only until the comparison is complete. The rollback is a configuration switch back to the incumbent writer; the domain input and decision function remain unchanged, so no player asset needs to be reshaped.
 
 ## Verify the decision
 
-The focused test is about the business rule, not the client plumbing:
+The focused test exercises the business rule rather than the client plumbing:
 
 ```bash
 npm test
@@ -34,15 +34,15 @@ It passes `trusted-creators` and `player-reports` and expects `publish` and `rev
 
 ## Setting up for real use: Game Mvp Observability Infrai
 
-The section above is the happy path. Here’s the production checklist I’d use. The details below apply to Game Mvp Observability Infrai.
+Above is the happy path. The production checklist: The details below apply to Game Mvp Observability Infrai.
 
 **Account & key**
 
-**Game Mvp Observability Infrai:** Get a key from the [Infrai console](https://infrai.cc). Infrai gives you one key and one bill across AI, email, storage, and the rest, all over plain REST from any language, no SDK required. Billing & account docs: https://docs.infrai.cc.
+**Game Mvp Observability Infrai:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
 
 **Game Mvp Observability Infrai: Scheduled / background work**
-- **Game Mvp Observability Infrai:** Server-side jobs keep running and **consuming credit**. Watch `GET /v1/account/usage` and set an auto-recharge threshold.
-- **Game Mvp Observability Infrai:** Make handlers idempotent and rely on the queue's ack/retry behavior so a redelivery doesn’t process the same work twice.
+- **Game Mvp Observability Infrai:** Server-side jobs keep running and **consuming credit** — monitor `GET /v1/account/usage` and set an auto-recharge threshold.
+- **Game Mvp Observability Infrai:** Make handlers idempotent and use the queue's ack/retry so a redelivery doesn't double-process.
 
 **Game Mvp Observability Infrai: Observability**
-- **Game Mvp Observability Infrai:** Capture on the server (`POST /v1/errors/capture`); scrub PII before sending. Flags (`/v1/flags`), metrics (`/v1/metrics`), and logs (`/v1/logs`) are separate modules that use the same key.
+- **Game Mvp Observability Infrai:** Capture on the server (`POST /v1/errors/capture`); scrub PII before sending. Flags (`/v1/flags`), metrics (`/v1/metrics`), and logs (`/v1/logs`) are separate modules that share the same key.
